@@ -1,0 +1,55 @@
+# Project 5: Pi-hole (DNS nội bộ + chặn QC) + WireGuard VPN
+# Chạy trên Linux / Raspberry Pi. Docker Desktop (Windows) có thể bị giới hạn cổng 53 / NET_ADMIN.
+#
+# Khởi động: copy .env.example → .env, chỉnh biến, rồi:
+#   docker compose up -d
+
+services:
+  pihole:
+    image: pihole/pihole:latest
+    container_name: project5-pihole
+    hostname: pihole
+    ports:
+      - "53:53/tcp"
+      - "53:53/udp"
+      - "${PIHOLE_WEBPORT:-8055}:80/tcp"
+    environment:
+      TZ: ${TZ:-Asia/Ho_Chi_Minh}
+      # Pi-hole v6 — xem README upstream docker-pi-hole
+      FTLCONF_webserver_api_password: ${PIHOLE_WEBPASSWORD:?Đặt PIHOLE_WEBPASSWORD trong file .env}
+      FTLCONF_dns_listeningMode: ALL
+      # Cho phép file trong ./pihole/dnsmasq.d/ (dnsmasq extra config)
+      FTLCONF_misc_etc_dnsmasq_d: "true"
+    volumes:
+      - pihole_etc:/etc/pihole
+      - ./pihole/dnsmasq.d:/etc/dnsmasq.d
+    cap_add:
+      - NET_ADMIN
+    restart: unless-stopped
+
+  wireguard:
+    image: lscr.io/linuxserver/wireguard:latest
+    container_name: project5-wireguard
+    cap_add:
+      - NET_ADMIN
+      - SYS_MODULE
+    sysctls:
+      - net.ipv4.conf.all.src_valid_mark=1
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      TZ: ${TZ:-Asia/Ho_Chi_Minh}
+      SERVERURL: ${SERVERURL:?Công IP public hoặc DDNS — xem README}
+      SERVERPORT: ${SERVERPORT:-51820}
+      PEERS: ${PEERS:-phone,laptop}
+      PEERDNS: ${PEERDNS:?Thường = IP LAN máy chạy Docker, ví dụ 192.168.1.10}
+      INTERNAL_SUBNET: ${INTERNAL_SUBNET:-10.13.13.0/24}
+      ALLOWEDIPS: ${ALLOWEDIPS:-192.168.0.0/16}
+    volumes:
+      - ./wireguard/config:/config
+    ports:
+      - "${SERVERPORT:-51820}:51820/udp"
+    restart: unless-stopped
+
+volumes:
+  pihole_etc:

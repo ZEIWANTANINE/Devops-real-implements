@@ -1,0 +1,50 @@
+# Ingress path routing — giống dfm-gateway /services/*
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: api-ingress
+  namespace: devops-lab
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "50m"
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: "5"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
+    nginx.ingress.kubernetes.io/limit-rps: "30"
+    nginx.ingress.kubernetes.io/rewrite-target: /$2
+    # Inject API key relay (lab). Production: dùng gateway filter / auth service.
+    nginx.ingress.kubernetes.io/configuration-snippet: |
+      proxy_set_header X-API-Key $http_x_api_key;
+      proxy_set_header X-USERNAME $http_x_username;
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: api.devops.local
+      http:
+        paths:
+          - path: /services/dfm(/|$)(.*)
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: backend
+                port:
+                  number: 80
+          - path: /services/files(/|$)(.*)
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: fileservice
+                port:
+                  number: 80
+          - path: /services/notify(/|$)(.*)
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: notify
+                port:
+                  number: 80
+          - path: /(/|$)(.*)
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: backend
+                port:
+                  number: 80

@@ -1,0 +1,34 @@
+# Helm values cho kube-prometheus-stack (Prometheus + Grafana + Alertmanager)
+# Cài:
+#   helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+#   helm upgrade --install monitoring prometheus-community/kube-prometheus-stack \
+#     -n monitoring --create-namespace -f k8s/monitoring-values.yaml
+
+grafana:
+  adminPassword: admin
+  service:
+    type: NodePort
+    nodePort: 30300
+  persistence:
+    enabled: true
+    size: 5Gi
+
+prometheus:
+  prometheusSpec:
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    retention: 7d
+    resources:
+      requests:
+        cpu: 200m
+        memory: 512Mi
+
+alertmanager:
+  enabled: true
+
+# Bật scrape Ingress NGINX metrics
+kube-state-metrics:
+  enabled: true
+
+nodeExporter:
+  enabled: true

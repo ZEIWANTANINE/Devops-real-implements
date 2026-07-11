@@ -1,0 +1,37 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: nginx
+    static_configs:
+      - targets: ["nginx-exporter:9113"]
+
+  - job_name: spring-backends
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets:
+          - backend-1:8080
+          - backend-2:8080
+          - backend-3:8080
+        labels:
+          env: local
+          app: demo-backend
+
+  - job_name: cadvisor
+    static_configs:
+      - targets: ["cadvisor:8080"]
+
+  - job_name: fileservice
+    metrics_path: /health
+    static_configs:
+      - targets: ["fileservice:8082"]
+
+  - job_name: notify
+    metrics_path: /health
+    static_configs:
+      - targets: ["notify:8083"]

@@ -1,0 +1,68 @@
+# GitLab CI — mô phỏng pipeline DFM (quality → build → deploy)
+# DFM thật: Harbor @ 192.168.1.171:8765 + kubectl ns dfm
+# Lab: dùng biến CI — set HARBOR_HOST, KUBE_CONTEXT trong GitLab CI/CD Variables
+
+stages:
+  - quality
+  - build
+  - deploy
+
+variables:
+  HARBOR_PROJECT: devops-lab
+  IMAGE_BACKEND: $HARBOR_HOST/$HARBOR_PROJECT/backend
+  IMAGE_FILE: $HARBOR_HOST/$HARBOR_PROJECT/fileservice
+  IMAGE_NOTIFY: $HARBOR_HOST/$HARBOR_PROJECT/notify
+
+unit_test:
+  stage: quality
+  image: maven:3.9-eclipse-temurin-17
+  script:
+    - cd backend && mvn -B -DskipTests package
+  rules:
+    - if: $CI_COMMIT_BRANCH == "dev" || $CI_COMMIT_BRANCH == "main"
+
+# Optional — bật khi có Sonar (giống DFM :35028)
+# sonar:
+#   stage: quality
+#   image: maven:3.9-eclipse-temurin-17
+#   script:
+#     - cd backend && mvn -B sonar:sonar -Dsonar.host.url=$SONAR_HOST -Dsonar.token=$SONAR_TOKEN
+#   rules:
+#     - if: $CI_COMMIT_BRANCH == "main"
+
+build_images:
+  stage: build
+  image: docker:27
+  services:
+    - docker:27-dind
+  before_script:
+    - docker login -u "$HARBOR_USER" -p "$HARBOR_PASSWORD" "$HARBOR_HOST"
+  script:
+    - |
+      TAG="dev"
+      if [ "$CI_COMMIT_BRANCH" = "main" ]; then TAG="prod"; fi
+      docker build -t "$IMAGE_BACKEND:$TAG" ./backend
+      docker build -t "$IMAGE_FILE:$TAG" ./fileservice
+      docker build -t "$IMAGE_NOTIFY:$TAG" ./notify
+      docker push "$IMAGE_BACKEND:$TAG"
+      docker push "$IMAGE_FILE:$TAG"
+      docker push "$IMAGE_NOTIFY:$TAG"
+  rules:
+    - if: $CI_COMMIT_BRANCH == "dev" || $CI_COMMIT_BRANCH == "main"
+
+deploy_k8s:
+  stage: deploy
+  image: bitnami/kubectl:latest
+  script:
+    - |
+      TAG="dev"
+      NS="devops-lab"
+      if [ "$CI_COMMIT_BRANCH" = "main" ]; then TAG="prod"; fi
+      kubectl apply -k k8s/
+      kubectl -n "$NS" set image deployment/backend backend="$IMAGE_BACKEND:$TAG"
+      kubectl -n "$NS" set image deployment/fileservice fileservice="$IMAGE_FILE:$TAG"
+      kubectl -n "$NS" set image deployment/notify notify="$IMAGE_NOTIFY:$TAG"
+      kubectl -n "$NS" rollout status deployment/backend --timeout=180s
+  rules:
+    - if: $CI_COMMIT_BRANCH == "dev" || $CI_COMMIT_BRANCH == "main"
+  when: manual

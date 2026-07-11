@@ -1,0 +1,10 @@
+resources:
+  - namespace.yaml
+  - secrets-config.yaml
+  - postgres.yaml
+  - minio.yaml
+  - backend.yaml
+  - fileservice.yaml
+  - notify.yaml
+  - ingress.yaml
+  - networkpolicy.yaml
